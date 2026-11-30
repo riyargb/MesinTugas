@@ -27,7 +27,7 @@ const UPBJJ = [
   'Makassar', 'Yogyakarta', 'Semarang', 'Malang', 'Lainnya',
 ]
 
-async function extractPdfText(file: File): Promise<string> {
+async function extractPdfText(file: File, accessToken: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const doExtract = async () => {
       try {
@@ -36,11 +36,36 @@ async function extractPdfText(file: File): Promise<string> {
           'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
         const arrayBuffer = await file.arrayBuffer()
         const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
+        if (pdf.numPages > 25) throw new Error('PDF maksimal 25 halaman untuk mencegah proses terlalu lama.')
         let text = ''
         for (let i = 1; i <= pdf.numPages; i++) {
           const page = await pdf.getPage(i)
           const content = await page.getTextContent()
-          text += content.items.map((s: any) => s.str).join(' ') + '\n'
+          const pageText = content.items.map((s: any) => s.str).join(' ').trim()
+          if (pageText.length > 20) {
+            text += pageText + '\n'
+            continue
+          }
+
+          // Scanned page fallback: render the page to a compressed image and use OCR.
+          const viewport = page.getViewport({ scale: 1.35 })
+          const canvas = document.createElement('canvas')
+          canvas.width = Math.ceil(viewport.width)
+          canvas.height = Math.ceil(viewport.height)
+          const context = canvas.getContext('2d')
+          if (!context) throw new Error('Tidak dapat menyiapkan canvas untuk OCR PDF.')
+          await page.render({ canvasContext: context, viewport }).promise
+          const blob = await new Promise<Blob>((resolveBlob, rejectBlob) => {
+            canvas.toBlob(
+              value => value ? resolveBlob(value) : rejectBlob(new Error('Gagal merender halaman PDF.')),
+              'image/jpeg',
+              0.78,
+            )
+          })
+          const pageFile = new File([blob], `pdf-page-${i}.jpg`, { type: 'image/jpeg' })
+          text += (await extractImageText(pageFile, accessToken)) + '\n'
+          canvas.width = 0
+          canvas.height = 0
         }
         resolve(text.trim())
       } catch (e) {
@@ -100,9 +125,9 @@ async function extractImageText(file: File, accessToken: string): Promise<string
   return data.text
 }
 
-async function extractFileContent(file: File): Promise<string> {
+async function extractFileContent(file: File, accessToken: string): Promise<string> {
   const type = file.type
-  if (type === 'application/pdf') return extractPdfText(file)
+  if (type === 'application/pdf') return extractPdfText(file, accessToken)
   if (type === 'text/plain' || type === 'text/csv') return file.text()
   if (type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return extractDocxText(file)
   if (type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') return extractXlsxText(file)
@@ -152,6 +177,10 @@ export default function GeneratePage() {
       toast.error('Format tidak didukung')
       return
     }
+    if (file.size > 15 * 1024 * 1024) {
+      toast.error('Ukuran file maksimal 15 MB')
+      return
+    }
     setUploadedFile(file)
     setExtractedText('')
     setIsImage(file.type.startsWith('image/'))
@@ -159,7 +188,9 @@ export default function GeneratePage() {
       setExtracting(true)
       toast.info('Membaca isi file...')
       try {
-        const text = await extractFileContent(file)
+        const { data: { session } } = await supabase.auth.getSession()
+        if (!session?.access_token) throw new Error('Sesi login berakhir. Silakan login kembali.')
+        const text = await extractFileContent(file, session.access_token)
         setExtractedText(text)
         toast.success('File dibaca! ' + text.length + ' karakter')
       } catch {
@@ -197,6 +228,8 @@ export default function GeneratePage() {
 
     try {
       const { data: { session } } = await supabase.auth.getSession()
+      if (!session?.access_token) throw new Error('Sesi login berakhir. Silakan login kembali.')
+      if (!API_URL) throw new Error('API generator belum dikonfigurasi.')
       const effectiveKode = kodeMatkul === 'Lainnya' ? matkulCustom.split('|')[0]?.trim() : kodeMatkul
       const effectiveNama = kodeMatkul === 'Lainnya' ? matkulCustom.split('|')[1]?.trim() || matkulCustom : namaMatkul
 
@@ -229,7 +262,7 @@ export default function GeneratePage() {
         telegram_id: telegramId || null,
       }
 
-      const res = await fetch(`${API_URL}/generate/tugas`, {
+      const res = await fetch(`${API_URL.replace(/\\/$/, '')}/generate/tugas`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -238,8 +271,17 @@ export default function GeneratePage() {
         body: JSON.stringify(payload),
       })
 
-      if (!res.ok) throw new Error('Gagal')
+      if (!res.ok) {
+        const errorData = await res.json().catch(() => ({}))
+        throw new Error(errorData.detail || errorData.error || `Generator gagal (HTTP ${res.status})`)
+      }
+      const contentType = res.headers.get('content-type') || ''
+      if (contentType.includes('application/json') || contentType.includes('text/plain')) {
+        const errorData = await res.json().catch(() => ({}))
+        throw new Error(errorData.detail || errorData.error || 'Backend tidak mengembalikan file tugas.')
+      }
       const blob = await res.blob()
+      if (!blob.size) throw new Error('File hasil kosong.')
       const url = window.URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
@@ -249,8 +291,8 @@ export default function GeneratePage() {
       window.URL.revokeObjectURL(url)
       document.body.removeChild(a)
       toast.success('Tugas berhasil digenerate!')
-    } catch {
-      toast.error('Gagal generate tugas. Coba lagi.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Gagal generate tugas. Coba lagi.')
     } finally {
       setLoading(false)
     }
@@ -378,7 +420,7 @@ export default function GeneratePage() {
                   onDrop={e => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files[0]; if (f) handleFile(f) }}
                   onClick={() => fileInputRef.current?.click()}
                 >
-                  <input ref={fileInputRef} type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.csv,.docx,.xlsx" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f) }} />
+                  <input ref={fileInputRef} type="file" accept=".pdf,.png,.jpg,.jpeg,.txt,.csv,.docx,.xlsx" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); e.currentTarget.value = '' }} />
                   <p className="text-sm font-medium text-slate-600">Klik atau drag file ke sini</p>
                   <p className="text-xs text-slate-400 mt-1">PDF, PNG, JPG, TXT, CSV, DOCX, XLSX</p>
                 </div>
@@ -390,7 +432,7 @@ export default function GeneratePage() {
                       <span className="text-sm text-slate-700 truncate font-medium">{uploadedFile.name}</span>
                       <span className="text-xs text-slate-400 shrink-0">{(uploadedFile.size / 1024).toFixed(0)} KB</span>
                     </div>
-                    <button type="button" onClick={() => { setUploadedFile(null); setExtractedText('') }} className="text-red-500 text-xs ml-2 shrink-0">Hapus</button>
+                    <button type="button" onClick={() => { setUploadedFile(null); setExtractedText(''); setIsImage(false); if (fileInputRef.current) fileInputRef.current.value = '' }} className="text-red-500 text-xs ml-2 shrink-0">Hapus</button>
                   </div>
                   {extracting && (
                     <div className="px-3 py-2 text-xs text-slate-500 bg-white">Membaca isi file...</div>
