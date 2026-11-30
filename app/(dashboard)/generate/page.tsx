@@ -276,7 +276,7 @@ export default function GeneratePage() {
         throw new Error(errorData.detail || errorData.error || `Generator gagal (HTTP ${res.status})`)
       }
       const contentType = res.headers.get('content-type') || ''
-      if (contentType.includes('application/json') || contentType.includes('text/plain')) {
+      if (contentType.includes('application/json')) {
         const errorData = await res.json().catch(() => ({}))
         throw new Error(errorData.detail || errorData.error || 'Backend tidak mengembalikan file tugas.')
       }
