@@ -79,39 +79,44 @@ async function extractXlsxText(file: File): Promise<string> {
 }
 
 async function extractImageText(file: File): Promise<string> {
-  const groqKey = process.env.NEXT_PUBLIC_GROQ_KEY || ''
-  return new Promise((resolve) => {
+  const groqKey = process.env.NEXT_PUBLIC_GROQ_OCR_KEY || ''
+  if (!groqKey) throw new Error('GROQ_OCR_KEY belum dikonfigurasi')
+
+  const base64DataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = async (e) => {
-      const base64 = (e.target?.result as string).split(',')[1]
-      const mime = file.type
-      try {
-        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${groqKey}`,
-          },
-          body: JSON.stringify({
-            model: 'meta-llama/llama-4-scout-17b-16e-instruct',
-            max_tokens: 2000,
-            messages: [{
-              role: 'user',
-              content: [
-                { type: 'image_url', image_url: { url: `data:${mime};base64,${base64}` } },
-                { type: 'text', text: 'Baca dan tulis ulang semua teks/soal yang ada di gambar ini secara lengkap dan akurat.' }
-              ]
-            }]
-          })
-        })
-        const data = await res.json()
-        resolve(data.choices?.[0]?.message?.content || '')
-      } catch {
-        resolve('[Gagal baca gambar]')
-      }
-    }
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar'))
     reader.readAsDataURL(file)
   })
+
+  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': `Bearer ${groqKey}`,
+    },
+    body: JSON.stringify({
+      model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+      max_tokens: 4096,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: base64DataUrl } },
+          { type: 'text', text: 'Baca dan tulis ulang semua teks/soal yang ada di gambar ini secara lengkap dan akurat. Pertahankan nomor soal, pilihan jawaban, rumus, tabel, dan urutan aslinya.' }
+        ]
+      }]
+    })
+  })
+
+  const data = await res.json()
+  if (!res.ok) {
+    const message = data.error?.message || `Groq OCR gagal (HTTP ${res.status})`
+    throw new Error(message)
+  }
+
+  const text = data.choices?.[0]?.message?.content
+  if (!text) throw new Error('Groq OCR tidak mengembalikan teks')
+  return text
 }
 
 async function extractFileContent(file: File): Promise<string> {
