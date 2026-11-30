@@ -78,45 +78,26 @@ async function extractXlsxText(file: File): Promise<string> {
   return text.trim()
 }
 
-async function extractImageText(file: File): Promise<string> {
-  const groqKey = process.env.NEXT_PUBLIC_GROQ_OCR_KEY || ''
-  if (!groqKey) throw new Error('GROQ_OCR_KEY belum dikonfigurasi')
+async function extractImageText(file: File, accessToken: string): Promise<string> {
+  const formData = new FormData()
+  formData.append('image', file)
 
-  const base64DataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as string)
-    reader.onerror = () => reject(new Error('Gagal membaca file gambar'))
-    reader.readAsDataURL(file)
-  })
-
-  const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+  const res = await fetch('/api/ocr', {
     method: 'POST',
     headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${groqKey}`,
+      Authorization: `Bearer ${accessToken}`,
     },
-    body: JSON.stringify({
-      model: 'meta-llama/llama-4-scout-17b-16e-instruct',
-      max_tokens: 4096,
-      messages: [{
-        role: 'user',
-        content: [
-          { type: 'image_url', image_url: { url: base64DataUrl } },
-          { type: 'text', text: 'Baca dan tulis ulang semua teks/soal yang ada di gambar ini secara lengkap dan akurat. Pertahankan nomor soal, pilihan jawaban, rumus, tabel, dan urutan aslinya.' }
-        ]
-      }]
-    })
+    body: formData,
   })
 
-  const data = await res.json()
+  const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    const message = data.error?.message || `Groq OCR gagal (HTTP ${res.status})`
-    throw new Error(message)
+    throw new Error(data.error || `OCR gagal (HTTP ${res.status})`)
   }
-
-  const text = data.choices?.[0]?.message?.content
-  if (!text) throw new Error('Groq OCR tidak mengembalikan teks')
-  return text
+  if (typeof data.text !== 'string' || !data.text.trim()) {
+    throw new Error('OCR tidak mengembalikan teks')
+  }
+  return data.text
 }
 
 async function extractFileContent(file: File): Promise<string> {
@@ -223,7 +204,7 @@ export default function GeneratePage() {
       if (uploadedFile) {
         if (isImage) {
           toast.info('Membaca gambar soal...')
-          const imageText = await extractImageText(uploadedFile)
+          const imageText = await extractImageText(uploadedFile, session?.access_token || '')
           soalFinal = imageText + (soalManual ? '\n\n' + soalManual : '')
         } else if (extractedText) {
           soalFinal = extractedText + (soalManual ? '\n\nCatatan: ' + soalManual : '')
