@@ -4,11 +4,36 @@ import { createClient } from '@supabase/supabase-js'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024
+// Vercel Functions have a 4.5 MB request body limit on standard deployments.
+// Keep the image limit below it to leave room for multipart boundaries/headers.
+const MAX_REQUEST_BYTES = 4.4 * 1024 * 1024
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
+
+function matchesImageSignature(bytes: Uint8Array, mime: string): boolean {
+  if (mime === 'image/jpeg') {
+    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+  }
+  if (mime === 'image/png') {
+    return bytes.length >= 8 &&
+      bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+      bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  }
+  if (mime === 'image/webp') {
+    return bytes.length >= 12 &&
+      bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  }
+  return false
+}
 
 export async function POST(request: Request) {
   try {
+    const contentLength = Number(request.headers.get('content-length') || 0)
+    if (contentLength > MAX_REQUEST_BYTES) {
+      return NextResponse.json({ error: 'Ukuran request terlalu besar. Maksimal gambar 4 MB.' }, { status: 413 })
+    }
+
     const authorization = request.headers.get('authorization') || ''
     const accessToken = authorization.startsWith('Bearer ')
       ? authorization.slice('Bearer '.length).trim()
@@ -46,11 +71,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Format gambar harus JPG, PNG, atau WEBP.' }, { status: 415 })
     }
     if (image.size <= 0 || image.size > MAX_IMAGE_BYTES) {
-      return NextResponse.json({ error: 'Ukuran gambar maksimal 10 MB.' }, { status: 413 })
+      return NextResponse.json({ error: 'Ukuran gambar maksimal 4 MB.' }, { status: 413 })
     }
 
-    const bytes = Buffer.from(await image.arrayBuffer())
-    const imageDataUrl = `data:${image.type};base64,${bytes.toString('base64')}`
+    const bytes = new Uint8Array(await image.arrayBuffer())
+    if (!matchesImageSignature(bytes, image.type)) {
+      return NextResponse.json({ error: 'Isi file tidak sesuai dengan format gambar yang dikirim.' }, { status: 415 })
+    }
+    const imageDataUrl = `data:${image.type};base64,${Buffer.from(bytes).toString('base64')}`
 
     const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -59,7 +87,7 @@ export async function POST(request: Request) {
         Authorization: `Bearer ${groqKey}`,
       },
       body: JSON.stringify({
-        model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+        model: 'qwen/qwen3.8-27b',
         max_tokens: 4096,
         temperature: 0,
         messages: [{
