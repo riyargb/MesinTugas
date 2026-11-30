@@ -262,7 +262,7 @@ export default function GeneratePage() {
         telegram_id: telegramId || null,
       }
 
-      const res = await fetch(`${API_URL.replace(/\\/$/, '')}/generate/tugas`, {
+      const res = await fetch(`${API_URL.replace(/\/$/, '')}/generate/tugas`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
