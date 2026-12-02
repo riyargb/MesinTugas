@@ -118,6 +118,60 @@ if "PNG" in results:
     with Image.open(results["PNG"]) as image:
         print("PNG dimensi:", image.size)
 
+def check_content(name, function):
+    try:
+        function()
+        print(f"[OK] Isi {name} valid")
+    except Exception as exc:
+        failures.append((f"Isi {name}", exc))
+        print(f"[GAGAL] Isi {name}: {type(exc).__name__}: {exc")
+
+
+if "PDF" in results:
+    def check_pdf():
+        with open(results["PDF"], "rb") as f:
+            assert f.read(5) == b"%PDF-", "Header PDF tidak valid"
+    check_content("PDF", check_pdf)
+
+if "DOCX" in results:
+    def check_docx():
+        doc = Document(results["DOCX"])
+        text = "\\n".join(p.text for p in doc.paragraphs)
+        assert "Contoh Jawaban" in text, "Judul tidak ditemukan"
+        assert len(doc.tables) >= 1, "Tabel tidak ditemukan"
+    check_content("DOCX", check_docx)
+
+if "TXT" in results:
+    def check_txt():
+        text = Path(results["TXT"]).read_text(encoding="utf-8")
+        assert "Contoh Jawaban" in text, "Isi jawaban tidak ditemukan"
+        assert "Kesimpulan" in text, "Bagian kesimpulan tidak ditemukan"
+    check_content("TXT", check_txt)
+
+if "CSV" in results:
+    def check_csv():
+        with open(results["CSV"], encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.reader(f))
+        assert len(rows) >= 3, "CSV terlalu sedikit baris"
+        assert any(any("Contoh Jawaban" in cell for cell in row) for row in rows), "Judul tidak ditemukan"
+    check_content("CSV", check_csv)
+
+if "XLSX" in results:
+    def check_xlsx():
+        wb = openpyxl.load_workbook(results["XLSX"], read_only=True)
+        assert "Jawaban" in wb.sheetnames, "Sheet Jawaban tidak ditemukan"
+        ws = wb["Jawaban"]
+        assert ws.max_row >= 1 and ws.max_column >= 1, "Sheet Jawaban kosong"
+        wb.close()
+    check_content("XLSX", check_xlsx)
+
+if "PNG" in results:
+    def check_png():
+        with Image.open(results["PNG"]) as image:
+            assert image.format == "PNG", "Format file bukan PNG"
+            assert image.size == (1240, 1754), f"Dimensi salah: {image.size}"
+    check_content("PNG", check_png)
+
 print("\nFile hasil tes disimpan sementara di:")
 for name, path in results.items():
     print(name, "=>", path)
