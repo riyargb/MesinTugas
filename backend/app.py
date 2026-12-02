@@ -110,6 +110,9 @@ MARGIN = 20 * mm
 def download_logo():
     try:
         r = requests.get(LOGO_URL, timeout=10)
+        r.raise_for_status()
+        if not r.content:
+            return None
         tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".jpg")
         tmp.write(r.content)
         tmp.close()
@@ -840,8 +843,8 @@ def root():
 def ut_page(canvas, doc):
     canvas.saveState()
     w, h = A4
-    logo_path = download_logo()
-    if logo_path:
+    logo_path = getattr(doc, "_logo_path", None)
+    if logo_path and os.path.isfile(logo_path):
         try:
             canvas.drawImage(logo_path, MARGIN, h - 12*mm,
                            width=20*mm, height=10*mm,
@@ -873,6 +876,7 @@ def generate_pdf_tugas(req, jawaban, refs, chart_path):
     doc = SimpleDocTemplate(out, pagesize=A4,
         leftMargin=MARGIN, rightMargin=MARGIN,
         topMargin=22*mm, bottomMargin=15*mm)
+    doc._logo_path = logo_path
     judul_style = ParagraphStyle("judul", fontSize=12, fontName=PDF_FONT_BOLD,
         alignment=TA_CENTER, textColor=BIRU_UT, spaceAfter=6)
     isi_style = ParagraphStyle("isi", fontSize=10, fontName=PDF_FONT_REGULAR,
@@ -1215,7 +1219,14 @@ def generate_pdf_tugas(req, jawaban, refs, chart_path):
                 KeepTogether(section_items)
             ]
 
-    doc.build(story, onFirstPage=ut_page, onLaterPages=ut_page)
+    try:
+        doc.build(story, onFirstPage=ut_page, onLaterPages=ut_page)
+    finally:
+        try:
+            if logo_path and os.path.isfile(logo_path):
+                os.remove(logo_path)
+        except OSError:
+            pass
     return out
 
 
@@ -1480,6 +1491,11 @@ def generate_docx_tugas(req, jawaban, refs, chart_path):
                 counter += 1
 
     doc.save(out)
+    try:
+        if logo_path and os.path.isfile(logo_path):
+            os.remove(logo_path)
+    except OSError:
+        pass
     return out
 
 def generate_txt_tugas(req, jawaban, refs):
