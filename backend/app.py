@@ -3,6 +3,7 @@ from formatting import parse_markdown, markdown_to_plain, markdown_to_reportlab
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel
 from typing import Optional
 import tempfile, os, re, requests, json, csv
@@ -2665,8 +2666,18 @@ def generate_tugas(req: TugasRequest):
             filename,
         )
 
+    def cleanup_generated_files():
+        # FileResponse mengirim file lebih dahulu; hapus setelah stream selesai.
+        for generated_path in (path, chart_path):
+            try:
+                if generated_path and os.path.isfile(generated_path):
+                    os.remove(generated_path)
+            except OSError:
+                pass
+
     return FileResponse(
         path,
         media_type=media_type,
         filename=filename,
+        background=BackgroundTask(cleanup_generated_files),
     )
