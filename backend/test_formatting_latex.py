@@ -2,32 +2,32 @@ from formatting import markdown_to_reportlab
 
 
 def test_overline_uses_combining_macron():
-    rendered = markdown_to_reportlab(r"$\\bar{x}$")
+    rendered = markdown_to_reportlab(r"$\bar{x}$")
     assert "x\u0305" in rendered
     assert "bar(x)" not in rendered
 
 
 def test_overline_applies_to_expression():
-    rendered = markdown_to_reportlab(r"$\\overline{AB}$")
+    rendered = markdown_to_reportlab(r"$\overline{AB}$")
     assert "A\u0305B\u0305" in rendered
     assert "bar(AB)" not in rendered
 
 
 def test_sum_product_integral_use_unicode_symbols():
     rendered = markdown_to_reportlab(
-        r"$\\sum_{i=1}^{n} i$ "
-        r"$\\prod_{i=1}^{n} i$ "
-        r"$\\int_0^1 x \\, dx$"
+        r"$\sum_{i=1}^{n} i$ "
+        r"$\prod_{i=1}^{n} i$ "
+        r"$\int_0^1 x \, dx$"
     )
     assert "Σ" in rendered
     assert "Π" in rendered
     assert "∫" in rendered
-    assert r"\\sum" not in rendered
-    assert r"\\prod" not in rendered
-    assert r"\\int" not in rendered
+    assert r"\sum" not in rendered
+    assert r"\prod" not in rendered
+    assert r"\int" not in rendered
 
 
 def test_fraction_and_square_root_remain_readable():
-    rendered = markdown_to_reportlab(r"$\\frac{1}{2} + \\sqrt{x}$")
+    rendered = markdown_to_reportlab(r"$\frac{1}{2} + \sqrt{x}$")
     assert "(1)/(2)" in rendered
     assert "√(x)" in rendered
