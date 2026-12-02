@@ -63,7 +63,7 @@ def run_test(name, function):
 
     except Exception as exc:
         failures.append((name, exc))
-        print(f"[GAGAL] {name}: {type(exc).__name__}: {exc")
+        print(f"[GAGAL] {name}: {type(exc).__name__}: {exc}")
 
 run_test(
     "PDF",
