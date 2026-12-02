@@ -3,7 +3,7 @@ from formatting import markdown_to_reportlab
 
 def test_overline_uses_combining_macron():
     rendered = markdown_to_reportlab(r"$\bar{x}$")
-    assert "\u0304" in cleaned
+    assert "x\u0304" in rendered
     assert "bar(x)" not in rendered
 
 
@@ -72,6 +72,6 @@ def test_clean_latex_removes_xml_control_chars_and_converts_formula():
 
     assert "\x08" not in cleaned
     assert "\x0c" not in cleaned
-    assert "x\u0305" in cleaned
+    assert "\u0304" in cleaned
     assert "(1)/(n)" in cleaned
     assert "Σ" in cleaned
