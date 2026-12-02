@@ -20,7 +20,7 @@ req = SimpleNamespace(
     kode_kelas="01",
 )
 
-jawaban = """# Contoh Jawaban
+jawaban = r"""# Contoh Jawaban
 
 Ini paragraf pertama untuk pengujian export.
 
