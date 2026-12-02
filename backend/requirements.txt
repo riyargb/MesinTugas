@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+reportlab
+python-docx
+Pillow
+requests
+python-multipart
+matplotlib
+numpy
+openpyxl
