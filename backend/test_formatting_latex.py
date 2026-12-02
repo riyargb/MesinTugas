@@ -70,8 +70,8 @@ def test_clean_latex_removes_xml_control_chars_and_converts_formula():
     source = r"Rata-rata: $\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i$"
     cleaned = clean_latex(source)
 
-    assert "\\x08" not in cleaned
-    assert "\\x0c" not in cleaned
-    assert "x\\u0305" in cleaned
+    assert "\x08" not in cleaned
+    assert "\x0c" not in cleaned
+    assert "x\u0305" in cleaned
     assert "(1)/(n)" in cleaned
     assert "Σ" in cleaned
