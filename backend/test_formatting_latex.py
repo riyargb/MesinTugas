@@ -36,7 +36,9 @@ def test_clean_latex_logic_symbols_for_non_pdf_exports():
     from app import clean_latex
 
     cleaned = clean_latex(
-        r"$\forall x \in A, P \land Q \rightarrow R$"
+        r"$\forall x \in A, P \land Q \rightarrow R$ "
+        r"$\sum_{i=1}^{n} i \prod_{i=1}^{n} i \int_0^1 x\,dx$ "
+        r"$\bar{x} \frac{1}{2} \sqrt{x}$"
     )
     assert "∀" in cleaned
     assert "∈" in cleaned
