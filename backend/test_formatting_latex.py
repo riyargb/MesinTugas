@@ -55,3 +55,9 @@ def test_model_selection_uses_supported_groq_model_ids():
     assert short == "openai/gpt-oss-120b"
     assert math == "openai/gpt-oss-120b"
     assert long == "openai/gpt-oss-20b"
+
+def test_pdf_unicode_font_is_registered():
+    from app import PDF_UNICODE_FONT_READY, PDF_FONT_REGULAR
+
+    assert PDF_UNICODE_FONT_READY, "DejaVu Unicode font was not registered"
+    assert PDF_FONT_REGULAR != "Helvetica"
