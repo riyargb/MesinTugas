@@ -136,7 +136,7 @@ if "PDF" in results:
 if "DOCX" in results:
     def check_docx():
         doc = Document(results["DOCX"])
-        text = "\\n".join(p.text for p in doc.paragraphs)
+        text = "\n".join(p.text for p in doc.paragraphs)
         assert "Contoh Jawaban" in text, "Judul tidak ditemukan"
         assert len(doc.tables) >= 1, "Tabel tidak ditemukan"
     check_content("DOCX", check_docx)
