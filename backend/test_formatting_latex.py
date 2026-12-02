@@ -3,7 +3,7 @@ from formatting import markdown_to_reportlab
 
 def test_overline_uses_combining_macron():
     rendered = markdown_to_reportlab(r"$\bar{x}$")
-    assert "x\u0305" in rendered
+    assert "\u0304" in cleaned
     assert "bar(x)" not in rendered
 
 
