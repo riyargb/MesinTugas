@@ -35,7 +35,14 @@ Ini paragraf pertama untuk pengujian export.
 - Poin kedua
 
 **Teks tebal** dan *teks miring*.
+
+Rata-rata: $\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i$
+
+Integral: $\int_0^1 x\,dx$
 """
+
+# Simulasikan jawaban yang sudah dibersihkan oleh tanya_groq.
+jawaban = app.clean_latex(jawaban)
 
 refs = [
     {
