@@ -63,3 +63,15 @@ def test_pdf_unicode_font_is_registered():
 
     assert PDF_UNICODE_FONT_READY, "DejaVu Unicode font was not registered"
     assert PDF_FONT_REGULAR != "Helvetica"
+
+def test_clean_latex_removes_xml_control_chars_and_converts_formula():
+    from app import clean_latex
+
+    source = r"Rata-rata: $\bar{x} = \frac{1}{n}\sum_{i=1}^{n} x_i$"
+    cleaned = clean_latex(source)
+
+    assert "\\x08" not in cleaned
+    assert "\\x0c" not in cleaned
+    assert "x\\u0305" in cleaned
+    assert "(1)/(n)" in cleaned
+    assert "Σ" in cleaned
