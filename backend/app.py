@@ -15,6 +15,67 @@ from reportlab.lib import colors
 from reportlab.lib.units import mm
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.enums import TA_CENTER
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+
+PDF_FONT_REGULAR = "Helvetica"
+PDF_FONT_BOLD = "Helvetica-Bold"
+PDF_FONT_ITALIC = "Helvetica-Oblique"
+PDF_FONT_BOLD_ITALIC = "Helvetica-BoldOblique"
+PDF_FONT_MONO = "Courier"
+
+
+def register_unicode_pdf_fonts():
+    """Gunakan font TrueType dengan dukungan Unicode bila tersedia."""
+    global PDF_FONT_REGULAR, PDF_FONT_BOLD
+    global PDF_FONT_ITALIC, PDF_FONT_BOLD_ITALIC, PDF_FONT_MONO
+
+    font_dir_candidates = [
+        "/usr/share/fonts/truetype/dejavu",
+        "/data/data/com.termux/files/usr/share/fonts/TTF",
+    ]
+
+    for font_dir in font_dir_candidates:
+        regular = os.path.join(font_dir, "DejaVuSans.ttf")
+        bold = os.path.join(font_dir, "DejaVuSans-Bold.ttf")
+        italic = os.path.join(font_dir, "DejaVuSans-Oblique.ttf")
+        bold_italic = os.path.join(font_dir, "DejaVuSans-BoldOblique.ttf")
+        mono = os.path.join(font_dir, "DejaVuSansMono.ttf")
+
+        if not all(os.path.isfile(path) for path in (
+            regular, bold, italic, bold_italic, mono
+        )):
+            continue
+
+        try:
+            pdfmetrics.registerFont(TTFont("MesinTugas-DejaVu", regular))
+            pdfmetrics.registerFont(TTFont("MesinTugas-DejaVu-Bold", bold))
+            pdfmetrics.registerFont(TTFont("MesinTugas-DejaVu-Oblique", italic))
+            pdfmetrics.registerFont(
+                TTFont("MesinTugas-DejaVu-BoldOblique", bold_italic)
+            )
+            pdfmetrics.registerFont(TTFont("MesinTugas-DejaVu-Mono", mono))
+            pdfmetrics.registerFontFamily(
+                "MesinTugas-DejaVu",
+                normal="MesinTugas-DejaVu",
+                bold="MesinTugas-DejaVu-Bold",
+                italic="MesinTugas-DejaVu-Oblique",
+                boldItalic="MesinTugas-DejaVu-BoldOblique",
+            )
+
+            PDF_FONT_REGULAR = "MesinTugas-DejaVu"
+            PDF_FONT_BOLD = "MesinTugas-DejaVu-Bold"
+            PDF_FONT_ITALIC = "MesinTugas-DejaVu-Oblique"
+            PDF_FONT_BOLD_ITALIC = "MesinTugas-DejaVu-BoldOblique"
+            PDF_FONT_MONO = "MesinTugas-DejaVu-Mono"
+            return True
+        except Exception:
+            continue
+
+    return False
+
+
+PDF_UNICODE_FONT_READY = register_unicode_pdf_fonts()
 from reportlab.platypus import (
     SimpleDocTemplate, Paragraph, Spacer,
     Image, Table, TableStyle, HRFlowable
@@ -777,17 +838,17 @@ def generate_pdf_tugas(req, jawaban, refs, chart_path):
     doc = SimpleDocTemplate(out, pagesize=A4,
         leftMargin=MARGIN, rightMargin=MARGIN,
         topMargin=22*mm, bottomMargin=15*mm)
-    judul_style = ParagraphStyle("judul", fontSize=12, fontName="Helvetica-Bold",
+    judul_style = ParagraphStyle("judul", fontSize=12, fontName=PDF_FONT_BOLD,
         alignment=TA_CENTER, textColor=BIRU_UT, spaceAfter=6)
-    isi_style = ParagraphStyle("isi", fontSize=10, fontName="Helvetica",
+    isi_style = ParagraphStyle("isi", fontSize=10, fontName=PDF_FONT_REGULAR,
         textColor=colors.black, leading=17, spaceAfter=5)
-    bold_style = ParagraphStyle("bold", fontSize=10, fontName="Helvetica-Bold",
+    bold_style = ParagraphStyle("bold", fontSize=10, fontName=PDF_FONT_BOLD,
         textColor=colors.black, leading=16, spaceAfter=4)
-    ref_style = ParagraphStyle("ref", fontSize=8, fontName="Helvetica",
+    ref_style = ParagraphStyle("ref", fontSize=8, fontName=PDF_FONT_REGULAR,
         textColor=colors.HexColor("#444444"), leading=13, spaceAfter=3)
-    ref_link_style = ParagraphStyle("ref_link", fontSize=8, fontName="Helvetica",
+    ref_link_style = ParagraphStyle("ref_link", fontSize=8, fontName=PDF_FONT_REGULAR,
         textColor=colors.HexColor("#0563C1"), leading=13, spaceAfter=3)
-    ref_type_style = ParagraphStyle("ref_type", fontSize=8, fontName="Helvetica-Bold",
+    ref_type_style = ParagraphStyle("ref_type", fontSize=8, fontName=PDF_FONT_BOLD,
         textColor=BIRU_UT, leading=13, spaceAfter=2)
     story = []
     if logo_path:
@@ -967,7 +1028,7 @@ def generate_pdf_tugas(req, jawaban, refs, chart_path):
             header_style = ParagraphStyle(
                 "pdf_table_header",
                 parent=ref_style,
-                fontName="Helvetica-Bold",
+                fontName=PDF_FONT_BOLD,
                 fontSize=9,
                 leading=12,
                 alignment=1,
@@ -1028,7 +1089,7 @@ def generate_pdf_tugas(req, jawaban, refs, chart_path):
             code_style = ParagraphStyle(
                 "md_code",
                 parent=ref_style,
-                fontName="Courier",
+                fontName=PDF_FONT_MONO,
                 backColor=colors.HexColor("#F2F4F7"),
                 borderPadding=5
             )
