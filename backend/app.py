@@ -462,6 +462,10 @@ def clean_latex(text: str) -> str:
     text = re.sub(r"```[a-zA-Z]*\n?", "", text)
     text = text.replace("```", "")
 
+    # DOCX/XML dan XLSX tidak menerima karakter kontrol ASCII.
+    # Pertahankan tab, newline, dan carriage return yang valid.
+    text = re.sub(r"[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]", "", text)
+
     return text.strip()
 
 def pilih_model(soal: str) -> str:
