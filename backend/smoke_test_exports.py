@@ -46,6 +46,7 @@ refs = [
 ]
 
 results = {}
+failures = []
 
 def run_test(name, function):
     try:
@@ -61,7 +62,8 @@ def run_test(name, function):
         print(f"[OK] {name}: {size:,} bytes")
 
     except Exception as exc:
-        print(f"[GAGAL] {name}: {type(exc).__name__}: {exc}")
+        failures.append((name, exc))
+        print(f"[GAGAL] {name}: {type(exc).__name__}: {exc")
 
 run_test(
     "PDF",
@@ -119,3 +121,9 @@ if "PNG" in results:
 print("\nFile hasil tes disimpan sementara di:")
 for name, path in results.items():
     print(name, "=>", path)
+
+if failures:
+    names = ", ".join(name for name, _ in failures)
+    raise SystemExit(f"Export smoke test failed: {names}")
+
+print("\nSemua format ekspor smoke test berhasil.")
