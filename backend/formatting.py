@@ -321,15 +321,16 @@ def markdown_to_reportlab(text):
         lambda content: "√(" + content + ")"
     )
 
-    # Garis di atas variabel. Gunakan karakter Unicode combining.
-    text = replace_group_command(
-        text, "bar",
-        lambda content: "bar(" + content + ")"
-    )
-    text = replace_group_command(
-        text, "overline",
-        lambda content: "bar(" + content + ")"
-    )
+    # Garis di atas variabel/ekspresi: gunakan combining macron Unicode.
+    # Contoh: x menjadi x̄, dan AB menjadi A̅B̅ agar tetap terbaca di PDF.
+    def add_overline(content):
+        return "".join(
+            char + "\u0305" if char.isalnum() else char
+            for char in content
+        )
+
+    text = replace_group_command(text, "bar", add_overline)
+    text = replace_group_command(text, "overline", add_overline)
 
     # Perintah pemformatan teks: pertahankan isi, hilangkan command.
     for command in (
@@ -356,12 +357,12 @@ def markdown_to_reportlab(text):
         r"\ne": " ≠ ",
         r"\approx": " ≈ ",
         r"\infty": "∞",
-        r"\sum": "sum ",
-        r"\prod": "product ",
+        r"\sum": "Σ",
+        r"\prod": "Π",
         r"\max": "max",
         r"\min": "min",
         r"\lim": "lim",
-        r"\int": "integral ",
+        r"\int": "∫",
         r"\rightarrow": " → ",
         r"\left": "",
         r"\right": "",
