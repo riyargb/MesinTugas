@@ -361,6 +361,37 @@ def clean_latex(text: str) -> str:
     text = re.sub(r"\$\$(.*?)\$\$", r"\1", text, flags=re.DOTALL)
     text = re.sub(r"(?<!\\)\$(.+?)(?<!\\)\$", r"\1", text, flags=re.DOTALL)
 
+    # Konversi struktur matematika umum agar DOCX/TXT/CSV/Excel/PNG
+    # tetap terbaca, bukan menampilkan command LaTeX mentah.
+    def overline_content(match):
+        content = match.group(1)
+        return "".join(
+            char + "\u0305" if char.isalnum() else char
+            for char in content
+        )
+
+    text = re.sub(
+        r"\\(?:bar|overline)\s*\{([^{}]+)\}",
+        overline_content,
+        text,
+    )
+
+    for _ in range(8):
+        updated = re.sub(
+            r"\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}",
+            r"(\1)/(\2)",
+            text,
+        )
+        if updated == text:
+            break
+        text = updated
+
+    text = re.sub(
+        r"\\sqrt\s*\{([^{}]+)\}",
+        r"√(\1)",
+        text,
+    )
+
     replacements = {
         "rightarrow": "→",
         "leftarrow": "←",
@@ -397,6 +428,9 @@ def clean_latex(text: str) -> str:
         "pm": "±",
         "approx": "≈",
         "equiv": "≡",
+        "sum": "Σ",
+        "prod": "Π",
+        "int": "∫",
         "emptyset": "∅",
         "infty": "∞",
         "alpha": "α",
