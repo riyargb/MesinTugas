@@ -36,13 +36,13 @@ def test_clean_latex_logic_symbols_for_non_pdf_exports():
     from app import clean_latex
 
     cleaned = clean_latex(
-        r"$\\forall x \\in A, P \\land Q \\rightarrow R$"
+        r"$\forall x \in A, P \land Q \rightarrow R$"
     )
     assert "∀" in cleaned
     assert "∈" in cleaned
     assert "∧" in cleaned
     assert "→" in cleaned
-    assert r"\\forall" not in cleaned
+    assert r"\forall" not in cleaned
 
 
 def test_model_selection_uses_supported_groq_model_ids():
