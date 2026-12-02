@@ -131,7 +131,7 @@ def check_content(name, function):
         print(f"[OK] Isi {name} valid")
     except Exception as exc:
         failures.append((f"Isi {name}", exc))
-        print(f"[GAGAL] Isi {name}: {type(exc).__name__}: {exc")
+        print(f"[GAGAL] Isi {name}: {type(exc).__name__}: {exc}")
 
 
 if "PDF" in results:
