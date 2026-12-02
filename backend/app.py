@@ -464,7 +464,7 @@ def clean_latex(text: str) -> str:
 
     # DOCX/XML dan XLSX tidak menerima karakter kontrol ASCII.
     # Pertahankan tab, newline, dan carriage return yang valid.
-    text = re.sub(r"[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]", "", text)
+    text = re.sub(r"[\x00-\x08\x0B\x0C\x0E-\x1F]", "", text)
 
     return text.strip()
 
