@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
@@ -16,20 +16,70 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
 
+  // Jika pengguna kembali dari tautan verifikasi email dan Supabase
+  // sudah membentuk session, lanjutkan ke dashboard secara otomatis.
+  useEffect(() => {
+    let active = true
+
+    const checkSession = async () => {
+      try {
+        const { data, error } = await supabase.auth.getSession()
+        if (!active || error) return
+
+        if (data.session) {
+          router.replace('/generate')
+        }
+      } catch (error) {
+        console.error('Gagal memeriksa session:', error)
+      }
+    }
+
+    void checkSession()
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active && session) {
+        router.replace('/generate')
+      }
+    })
+
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [router])
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (loading) return
+
     setLoading(true)
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) {
-      toast.error(error.message)
-      setLoading(false)
-      return
-    }
-    if (data.session) {
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      })
+
+      if (error) {
+        toast.error(error.message)
+        return
+      }
+
+      if (!data.session) {
+        toast.error('Login belum berhasil. Silakan coba lagi.')
+        return
+      }
+
       toast.success('Login berhasil')
-      window.location.href = '/generate'
+      router.replace('/generate')
+      router.refresh()
+    } catch (error) {
+      console.error('Login gagal:', error)
+      toast.error('Terjadi gangguan saat login. Periksa koneksi lalu coba lagi.')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   return (
@@ -58,6 +108,7 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
+                  autoComplete="email"
                   className="border-slate-200"
                 />
               </div>
@@ -75,6 +126,7 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
+                  autoComplete="current-password"
                   className="border-slate-200"
                 />
               </div>
