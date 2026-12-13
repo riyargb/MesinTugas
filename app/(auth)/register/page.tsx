@@ -20,6 +20,15 @@ export default function RegisterPage() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (loading) return
+
+    const normalizedName = nama.trim()
+    const normalizedEmail = email.trim()
+
+    if (!normalizedName) {
+      toast.error('Nama lengkap wajib diisi')
+      return
+    }
     if (password !== confirm) {
       toast.error('Password tidak cocok')
       return
@@ -28,21 +37,40 @@ export default function RegisterPage() {
       toast.error('Password minimal 6 karakter')
       return
     }
+
     setLoading(true)
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { nama_lengkap: nama }
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: normalizedEmail,
+        password,
+        options: {
+          data: { nama_lengkap: normalizedName },
+          // Arahkan verifikasi ke domain tempat aplikasi sedang berjalan,
+          // bukan ke URL deployment lama yang mungkin tersimpan di project.
+          emailRedirectTo: `${window.location.origin}/login`,
+        },
+      })
+
+      if (error) {
+        toast.error(error.message)
+        return
       }
-    })
-    if (error) {
-      toast.error(error.message)
-    } else {
-      toast.success('Registrasi berhasil! Cek email untuk verifikasi.')
-      router.push('/login')
+
+      if (data.session) {
+        toast.success('Akun berhasil dibuat. Selamat datang!')
+        router.replace('/generate')
+        router.refresh()
+        return
+      }
+
+      toast.success('Akun berhasil dibuat. Silakan cek email untuk verifikasi, lalu masuk.')
+      router.replace('/login')
+    } catch (error) {
+      console.error('Registrasi gagal:', error)
+      toast.error('Terjadi gangguan saat mendaftar. Periksa koneksi lalu coba lagi.')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   return (
@@ -72,6 +100,7 @@ export default function RegisterPage() {
                   value={nama}
                   onChange={(e) => setNama(e.target.value)}
                   required
+                  autoComplete="name"
                   className="border-slate-200"
                 />
               </div>
@@ -84,6 +113,7 @@ export default function RegisterPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
+                  autoComplete="email"
                   className="border-slate-200"
                 />
               </div>
@@ -96,6 +126,8 @@ export default function RegisterPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
+                  minLength={6}
+                  autoComplete="new-password"
                   className="border-slate-200"
                 />
               </div>
@@ -108,6 +140,8 @@ export default function RegisterPage() {
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
                   required
+                  minLength={6}
+                  autoComplete="new-password"
                   className="border-slate-200"
                 />
               </div>
