@@ -15,6 +15,16 @@ export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  const [showVerificationNotice, setShowVerificationNotice] = useState(false)
+
+  // Tampilkan instruksi verifikasi setelah pengguna selesai mendaftar.
+  useEffect(() => {
+    const notice = window.sessionStorage.getItem('mesintugas:email-verification-pending')
+    if (notice === '1') {
+      setShowVerificationNotice(true)
+      window.sessionStorage.removeItem('mesintugas:email-verification-pending')
+    }
+  }, [])
 
   // Jika pengguna kembali dari tautan verifikasi email dan Supabase
   // sudah membentuk session, lanjutkan ke dashboard secara otomatis.
@@ -97,6 +107,20 @@ export default function LoginPage() {
             <CardTitle className="text-lg text-slate-900">Masuk ke akun</CardTitle>
             <CardDescription>Gunakan email dan password yang terdaftar</CardDescription>
           </CardHeader>
+          {showVerificationNotice && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mx-6 mb-4 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950"
+            >
+              <p className="font-semibold">Pendaftaran berhasil! Verifikasi email terlebih dahulu.</p>
+              <p className="mt-1">
+                Kami telah mengirim tautan konfirmasi ke email yang kamu daftarkan. Buka email tersebut,
+                lalu klik tautan konfirmasi. Setelah berhasil, kembali ke halaman ini dan masuk menggunakan
+                email serta password akunmu.
+              </p>
+            </div>
+          )}
           <form onSubmit={handleLogin}>
             <CardContent className="space-y-4">
               <div className="space-y-2">
