@@ -63,7 +63,9 @@ export default function RegisterPage() {
         return
       }
 
-      toast.success('Akun berhasil dibuat. Silakan cek email untuk verifikasi, lalu masuk.')
+      // Simpan pemberitahuan agar tetap terlihat setelah pengguna diarahkan ke halaman login.
+      window.sessionStorage.setItem('mesintugas:email-verification-pending', '1')
+      toast.success('Pendaftaran berhasil! Cek email dan klik tautan konfirmasi sebelum masuk.')
       router.replace('/login')
     } catch (error) {
       console.error('Registrasi gagal:', error)
