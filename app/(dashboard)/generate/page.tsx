@@ -1,7 +1,12 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
+import {
+  addLocalHistory,
+  saveHistoryToSupabase,
+  downloadTextFile,
+} from '@/lib/history'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { toast } from 'sonner'
@@ -9,8 +14,15 @@ import { toast } from 'sonner'
 const API_URL = process.env.NEXT_PUBLIC_API_URL
 
 const MATA_KULIAH = [
+  { kode: 'EKMA4116', nama: 'Pengantar Manajemen' },
+  { kode: 'EMBS4321', nama: 'Sistem Informasi Manajemen' },
+  { kode: 'MSIM4201', nama: 'Sistem Operasi' },
   { kode: 'MSIM4202', nama: 'Struktur Data' },
+  { kode: 'STSI4102', nama: 'Algoritma dan Pemrograman' },
   { kode: 'STSI4105', nama: 'Basis Data' },
+  { kode: 'STSI4205', nama: 'Jaringan Komputer' },
+  { kode: 'STSI4206', nama: 'Proses Bisnis' },
+  { kode: 'MATA4101', nama: 'Pengantar Matematika' },
   { kode: 'MKKI4201', nama: 'Pengantar Statistika' },
   { kode: 'STMA4113', nama: 'Aljabar Linear Elementer' },
   { kode: 'MKWN4108', nama: 'Bahasa Indonesia' },
@@ -19,7 +31,22 @@ const MATA_KULIAH = [
   { kode: 'Lainnya', nama: 'Lainnya (ketik manual)' },
 ]
 
-const FAKULTAS = ['FHISIP', 'FKIP', 'FEKON', 'FST']
+const FAKULTAS = [
+  { value: 'Fakultas Hukum, Ilmu Sosial dan Ilmu Politik', label: 'FHISIP — Fakultas Hukum, Ilmu Sosial dan Ilmu Politik' },
+  { value: 'Fakultas Keguruan dan Ilmu Pendidikan', label: 'FKIP — Fakultas Keguruan dan Ilmu Pendidikan' },
+  { value: 'Fakultas Ekonomi dan Bisnis', label: 'FEB — Fakultas Ekonomi dan Bisnis' },
+  { value: 'Fakultas Sains dan Teknologi', label: 'FST — Fakultas Sains dan Teknologi' },
+]
+
+const IDENTITY_KEY = 'mesintugas:identity:v1'
+
+interface GenerateResult {
+  filename: string
+  format: string
+  jawaban: string
+  referensi: { type?: string; title?: string; link?: string }[]
+  fileBlob: Blob | null
+}
 
 const UPBJJ = [
   'Jakarta Barat', 'Jakarta Timur', 'Jakarta Selatan',
@@ -134,11 +161,23 @@ async function extractFileContent(file: File, accessToken: string): Promise<stri
   return ''
 }
 
+function readSavedIdentity(): Record<string, string> {
+  if (typeof window === 'undefined') return {}
+  try {
+    return JSON.parse(window.localStorage.getItem(IDENTITY_KEY) || '{}')
+  } catch {
+    return {}
+  }
+}
+
 export default function GeneratePage() {
+  // Dashboard hanya me-render halaman ini setelah cek login di client,
+  // jadi membaca localStorage saat inisialisasi state aman dari hydration.
+  const [savedIdentity] = useState(readSavedIdentity)
   const [loading, setLoading] = useState(false)
   const [extracting, setExtracting] = useState(false)
-  const [fakultas, setFakultas] = useState<string>('')
-  const [upbjj, setUpbjj] = useState<string>('')
+  const [fakultas, setFakultas] = useState<string>(savedIdentity.fakultas || '')
+  const [upbjj, setUpbjj] = useState<string>(savedIdentity.upbjj || '')
   const [kodeMatkul, setKodeMatkul] = useState<string>('')
   const [namaMatkul, setNamaMatkul] = useState<string>('')
   const [nomorTugas, setNomorTugas] = useState<string>('1')
@@ -148,15 +187,35 @@ export default function GeneratePage() {
   const [extractedText, setExtractedText] = useState('')
   const [isImage, setIsImage] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [nama, setNama] = useState(savedIdentity.nama || '')
+  const [nim, setNim] = useState(savedIdentity.nim || '')
+  const [prodi, setProdi] = useState(savedIdentity.prodi || '')
+  const [kodeKelas, setKodeKelas] = useState(savedIdentity.kodeKelas || '')
+  const [soalManual, setSoalManual] = useState('')
+  const [telegramId, setTelegramId] = useState(savedIdentity.telegramId || '')
+  const [matkulCustom, setMatkulCustom] = useState('')
+  const [result, setResult] = useState<GenerateResult | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const resultRef = useRef<HTMLDivElement>(null)
 
-  const namaRef = useRef<HTMLInputElement>(null)
-  const nimRef = useRef<HTMLInputElement>(null)
-  const prodiRef = useRef<HTMLInputElement>(null)
-  const kodeKelasRef = useRef<HTMLInputElement>(null)
-  const soalRef = useRef<HTMLTextAreaElement>(null)
-  const telegramRef = useRef<HTMLInputElement>(null)
-  const matkulCustomRef = useRef<HTMLInputElement>(null)
+  // Nama diisi dari akun bila belum pernah tersimpan.
+  useEffect(() => {
+    if (savedIdentity.nama) return
+    supabase.auth.getUser().then(({ data: { user } }) => {
+      const namaAkun = user?.user_metadata?.nama_lengkap
+      if (namaAkun) setNama(namaAkun)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Simpan identitas tiap berubah agar tidak ketik ulang.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(IDENTITY_KEY, JSON.stringify({
+        nama, nim, prodi, fakultas, upbjj, kodeKelas, telegramId,
+      }))
+    } catch { /* abaikan */ }
+  }, [nama, nim, prodi, fakultas, upbjj, kodeKelas, telegramId])
 
   const handleMatkulChange = (value: string) => {
     const selected = MATA_KULIAH.find(m => m.kode === value)
@@ -205,13 +264,6 @@ export default function GeneratePage() {
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault()
-    const nama = namaRef.current?.value || ''
-    const nim = nimRef.current?.value || ''
-    const prodi = prodiRef.current?.value || ''
-    const kodeKelas = kodeKelasRef.current?.value || ''
-    const soalManual = soalRef.current?.value || ''
-    const telegramId = telegramRef.current?.value || ''
-    const matkulCustom = matkulCustomRef.current?.value || ''
 
     if (!uploadedFile && !soalManual.trim()) {
       toast.error('Upload file soal atau tulis soal manual')
@@ -262,7 +314,7 @@ export default function GeneratePage() {
         telegram_id: telegramId || null,
       }
 
-      const res = await fetch(`${API_URL.replace(/\/$/, '')}/generate/tugas`, {
+      const res = await fetch(`${API_URL.replace(/\/$/, '')}/generate/tugas?response=json`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -276,21 +328,61 @@ export default function GeneratePage() {
         throw new Error(errorData.detail || errorData.error || `Generator gagal (HTTP ${res.status})`)
       }
       const contentType = res.headers.get('content-type') || ''
-      if (contentType.includes('application/json')) {
-        const errorData = await res.json().catch(() => ({}))
-        throw new Error(errorData.detail || errorData.error || 'Backend tidak mengembalikan file tugas.')
+      const fallbackFilename = `Tugas_${nim}_${nomorTugas}.${format === 'excel' ? 'xlsx' : format}`
+
+      const downloadBlob = (blob: Blob, filename: string) => {
+        const url = window.URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = filename
+        document.body.appendChild(a)
+        a.click()
+        window.URL.revokeObjectURL(url)
+        document.body.removeChild(a)
       }
-      const blob = await res.blob()
-      if (!blob.size) throw new Error('File hasil kosong.')
-      const url = window.URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `Tugas_${nim}_${nomorTugas}.${format === 'excel' ? 'xlsx' : format}`
-      document.body.appendChild(a)
-      a.click()
-      window.URL.revokeObjectURL(url)
-      document.body.removeChild(a)
-      toast.success('Tugas berhasil digenerate!')
+
+      if (contentType.includes('application/json')) {
+        const data = await res.json().catch(() => ({}))
+        if (typeof data.jawaban !== 'string' || !data.jawaban.trim()) {
+          throw new Error(data.detail || data.error || 'Backend tidak mengembalikan jawaban.')
+        }
+        let fileBlob: Blob | null = null
+        if (typeof data.file_base64 === 'string' && data.file_base64) {
+          const binary = window.atob(data.file_base64)
+          const bytes = new Uint8Array(binary.length)
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+          fileBlob = new Blob([bytes], { type: data.content_type || 'application/octet-stream' })
+        }
+        const filename = data.filename || fallbackFilename
+        setResult({
+          filename,
+          format,
+          jawaban: data.jawaban,
+          referensi: Array.isArray(data.referensi) ? data.referensi : [],
+          fileBlob,
+        })
+        // Riwayat: lokal selalu, Supabase bila tabelnya sudah dibuat.
+        const entry = {
+          id: crypto.randomUUID(),
+          created_at: new Date().toISOString(),
+          kode_matkul: effectiveKode || '',
+          nama_matkul: effectiveNama || '',
+          nomor_tugas: parseInt(nomorTugas),
+          format,
+          jawaban: data.jawaban,
+        }
+        addLocalHistory(entry)
+        saveHistoryToSupabase(entry)
+        if (fileBlob) downloadBlob(fileBlob, filename)
+        toast.success('Tugas berhasil digenerate! Pratinjau ada di bawah.')
+        setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100)
+      } else {
+        // Backend lama yang belum mendukung response=json: unduh file seperti biasa.
+        const blob = await res.blob()
+        if (!blob.size) throw new Error('File hasil kosong.')
+        downloadBlob(blob, fallbackFilename)
+        toast.success('Tugas berhasil digenerate!')
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Gagal generate tugas. Coba lagi.')
     } finally {
@@ -314,26 +406,26 @@ export default function GeneratePage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <p className="text-xs font-medium text-slate-600 mb-1">Nama Lengkap</p>
-                <input ref={namaRef} type="text" placeholder="Nama" required className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white" />
+                <input value={nama} onChange={e => setNama(e.target.value)} type="text" placeholder="Nama lengkap" required className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white" />
               </div>
               <div>
                 <p className="text-xs font-medium text-slate-600 mb-1">NIM</p>
-                <input ref={nimRef} type="text" placeholder="0531XXXXXXX" required className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white font-mono" />
+                <input value={nim} onChange={e => setNim(e.target.value)} type="text" placeholder="cth: 053112116" required className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white font-mono" />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <p className="text-xs font-medium text-slate-600 mb-1">Program Studi</p>
-                <input ref={prodiRef} type="text" placeholder="Sistem Informasi" required className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white" />
+                <input value={prodi} onChange={e => setProdi(e.target.value)} type="text" placeholder="cth: Sistem Informasi" required className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white" />
               </div>
               <div>
                 <p className="text-xs font-medium text-slate-600 mb-1">Fakultas</p>
-                <Select onValueChange={(v: string) => setFakultas(v ?? "")}>
+                <Select value={fakultas || undefined} onValueChange={(v: string) => setFakultas(v ?? "")}>
                   <SelectTrigger className="h-9 text-sm w-full">
                     <SelectValue placeholder="Pilih" />
                   </SelectTrigger>
                   <SelectContent>
-                    {FAKULTAS.map(f => <SelectItem key={f} value={f}>{f}</SelectItem>)}
+                    {FAKULTAS.map(f => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -341,7 +433,7 @@ export default function GeneratePage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <p className="text-xs font-medium text-slate-600 mb-1">UPBJJ/UT Daerah</p>
-                <Select onValueChange={(v: string) => setUpbjj(v ?? "")}>
+                <Select value={upbjj || undefined} onValueChange={(v: string) => setUpbjj(v ?? "")}>
                   <SelectTrigger className="h-9 text-sm w-full">
                     <SelectValue placeholder="Pilih" />
                   </SelectTrigger>
@@ -352,7 +444,7 @@ export default function GeneratePage() {
               </div>
               <div>
                 <p className="text-xs font-medium text-slate-600 mb-1">Kode Kelas</p>
-                <input ref={kodeKelasRef} type="text" placeholder="42" required className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white" />
+                <input value={kodeKelas} onChange={e => setKodeKelas(e.target.value)} type="text" placeholder="cth: 42" required className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white" />
               </div>
             </div>
           </div>
@@ -366,21 +458,21 @@ export default function GeneratePage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <p className="text-xs font-medium text-slate-600 mb-1">Mata Kuliah</p>
-                <Select onValueChange={(v: string) => handleMatkulChange(v ?? "")}>
+                <Select value={kodeMatkul || undefined} onValueChange={(v: string) => handleMatkulChange(v ?? "")}>
                   <SelectTrigger className="h-9 text-sm w-full">
                     <SelectValue placeholder="Pilih" />
                   </SelectTrigger>
                   <SelectContent>
-                    {MATA_KULIAH.map(m => <SelectItem key={m.kode} value={m.kode}>{m.nama}</SelectItem>)}
+                    {MATA_KULIAH.map(m => <SelectItem key={m.kode} value={m.kode}>{m.kode === 'Lainnya' ? m.nama : `${m.kode} — ${m.nama}`}</SelectItem>)}
                   </SelectContent>
                 </Select>
                 {kodeMatkul === 'Lainnya' && (
-                  <input ref={matkulCustomRef} type="text" placeholder="KODE | Nama Matkul" className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white mt-2" />
+                  <input value={matkulCustom} onChange={e => setMatkulCustom(e.target.value)} type="text" placeholder="cth: EKMA4116 | Pengantar Manajemen" className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white mt-2" />
                 )}
               </div>
               <div>
                 <p className="text-xs font-medium text-slate-600 mb-1">Nomor Tugas</p>
-                <Select defaultValue="1" onValueChange={(v: string) => setNomorTugas(v ?? "")}>
+                <Select value={nomorTugas} onValueChange={(v: string) => setNomorTugas(v ?? "1")}>
                   <SelectTrigger className="h-9 text-sm w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -395,7 +487,7 @@ export default function GeneratePage() {
 
             <div>
               <p className="text-xs font-medium text-slate-600 mb-1">Format Output</p>
-              <Select defaultValue="pdf" onValueChange={(v: string) => setFormat(v ?? "")}>
+              <Select value={format} onValueChange={(v: string) => setFormat(v ?? "pdf")}>
                 <SelectTrigger className="h-9 text-sm w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -454,7 +546,7 @@ export default function GeneratePage() {
 
             <div>
               <p className="text-xs font-medium text-slate-600 mb-1">Tulis Soal Manual <span className="text-slate-400 font-normal">(opsional)</span></p>
-              <textarea ref={soalRef} placeholder="Ketik soal tambahan atau jika tidak upload file..." rows={3} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white resize-none" />
+              <textarea value={soalManual} onChange={e => setSoalManual(e.target.value)} placeholder="Ketik soal tambahan atau jika tidak upload file..." rows={3} className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white resize-none" />
             </div>
           </div>
         </div>
@@ -480,7 +572,7 @@ export default function GeneratePage() {
             <Separator />
             <div>
               <p className="text-xs font-medium text-slate-600 mb-1">ID Telegram <span className="text-slate-400 font-normal">(opsional)</span></p>
-              <input ref={telegramRef} type="text" placeholder="Contoh: 123456789" className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white font-mono" />
+              <input value={telegramId} onChange={e => setTelegramId(e.target.value)} type="text" placeholder="cth: 123456789" className="w-full h-9 px-3 text-sm border border-slate-200 rounded-lg outline-none focus:border-blue-500 bg-white font-mono" />
               <p className="text-xs text-slate-400 mt-1">Kosongkan jika tidak ingin dikirim ke Telegram</p>
             </div>
           </div>
@@ -495,6 +587,77 @@ export default function GeneratePage() {
             {loading ? 'Sedang memproses...' : extracting ? 'Membaca file...' : 'Generate Tugas'}
           </button>
         </div>
+
+        {result && (
+          <div ref={resultRef} className="mx-4 mb-8 bg-white rounded-xl border border-green-200 overflow-hidden">
+            <div className="px-4 py-2 bg-green-50 border-b border-green-100 flex items-center justify-between gap-2 flex-wrap">
+              <p className="text-xs font-semibold text-green-800 uppercase tracking-wider">Hasil — Pratinjau Jawaban</p>
+              <p className="text-xs text-green-700">{result.filename}</p>
+            </div>
+            <div className="p-4">
+              <div className="max-h-[480px] overflow-y-auto rounded-lg border border-slate-100 bg-slate-50 p-4">
+                <pre className="whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800 font-sans">{result.jawaban}</pre>
+              </div>
+              {result.referensi.length > 0 && (
+                <div className="mt-3">
+                  <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Referensi</p>
+                  <ul className="space-y-1">
+                    {result.referensi.map((ref, i) => (
+                      <li key={i} className="text-xs text-slate-600">
+                        {ref.type ? `[${ref.type}] ` : ''}
+                        {ref.link ? (
+                          <a href={ref.link} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline break-all">{ref.title || ref.link}</a>
+                        ) : (ref.title || '-')}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(result.jawaban)
+                      toast.success('Jawaban disalin')
+                    } catch {
+                      toast.error('Gagal menyalin. Blok teksnya lalu salin manual.')
+                    }
+                  }}
+                  className="h-9 px-4 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-sm font-medium transition-colors"
+                >
+                  Salin Jawaban
+                </button>
+                {result.fileBlob && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = window.URL.createObjectURL(result.fileBlob!)
+                      const a = document.createElement('a')
+                      a.href = url
+                      a.download = result.filename
+                      document.body.appendChild(a)
+                      a.click()
+                      window.URL.revokeObjectURL(url)
+                      document.body.removeChild(a)
+                    }}
+                    className="h-9 px-4 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium transition-colors"
+                  >
+                    Unduh File ({result.format.toUpperCase()})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => downloadTextFile(result.filename.replace(/\.[^.]+$/, '.txt'), result.jawaban)}
+                  className="h-9 px-4 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-sm font-medium transition-colors"
+                >
+                  Unduh TXT
+                </button>
+              </div>
+              <p className="text-xs text-slate-400 mt-3">Hasil ini juga tersimpan di halaman Riwayat.</p>
+            </div>
+          </div>
+        )}
       </form>
     </div>
   )

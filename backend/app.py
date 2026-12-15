@@ -2,11 +2,11 @@ import zipfile
 from formatting import parse_markdown, markdown_to_plain, markdown_to_reportlab
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel
 from typing import Optional
-import tempfile, os, re, requests, json, csv
+import tempfile, os, re, requests, json, csv, base64
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -2561,7 +2561,16 @@ def generate_png_tugas(req, jawaban, refs, chart_path):
 
 
 @app.post("/generate/tugas")
-def generate_tugas(req: TugasRequest):
+def generate_tugas(req: TugasRequest, response: str = "file"):
+    # response=file (default): perilaku lama, langsung unduh file.
+    # response=json: kembalikan teks jawaban + file base64 agar frontend
+    # bisa menampilkan pratinjau dan menyimpan riwayat.
+    response_mode = str(response or "file").strip().lower()
+    if response_mode not in ("file", "json"):
+        raise HTTPException(
+            status_code=422,
+            detail="Parameter response harus 'file' atau 'json'.",
+        )
     # Validasi input sebelum pencarian referensi dan pemanggilan AI.
     fmt = str(req.format or "").strip().lower()
 
@@ -2694,6 +2703,20 @@ def generate_tugas(req: TugasRequest):
                     os.remove(generated_path)
             except OSError:
                 pass
+
+    if response_mode == "json":
+        try:
+            with open(path, "rb") as generated_file:
+                file_base64 = base64.b64encode(generated_file.read()).decode("ascii")
+        finally:
+            cleanup_generated_files()
+        return JSONResponse({
+            "filename": filename,
+            "content_type": media_type,
+            "file_base64": file_base64,
+            "jawaban": jawaban,
+            "referensi": refs,
+        })
 
     return FileResponse(
         path,

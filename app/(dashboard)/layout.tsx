@@ -62,6 +62,9 @@ export default function DashboardLayout({
             <Link href="/history" className="text-slate-600 hover:text-slate-900 text-xs px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors">
               Riwayat
             </Link>
+            <Link href="/portal" className="text-slate-600 hover:text-slate-900 text-xs px-3 py-1.5 rounded-lg hover:bg-slate-100 transition-colors">
+              Portal
+            </Link>
           </nav>
 
           <div className="relative">
