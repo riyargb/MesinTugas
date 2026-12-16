@@ -71,9 +71,17 @@ export default function HomePage() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="w-full px-4 py-3 flex items-center justify-between gap-2 flex-wrap">
           <p className="text-xs text-slate-400">Mesin Tugas UT — alat bantu belajar mandiri, bukan layanan resmi Universitas Terbuka.</p>
-          <a href="https://myuas.vercel.app" target="_blank" rel="noopener noreferrer" className="text-xs text-blue-700 underline">
-            Latihan soal UAS di UASKU &#8599;
-          </a>
+          <div className="flex items-center gap-3 flex-wrap">
+            <Link href="/privacy" className="text-xs text-blue-700 underline">
+              Kebijakan Privasi
+            </Link>
+            <Link href="/terms" className="text-xs text-blue-700 underline">
+              Ketentuan Layanan
+            </Link>
+            <a href="https://myuas.vercel.app" target="_blank" rel="noopener noreferrer" className="text-xs text-blue-700 underline">
+              Latihan soal UAS di UASKU &#8599;
+            </a>
+          </div>
         </div>
       </footer>
     </div>
