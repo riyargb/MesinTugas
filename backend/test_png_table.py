@@ -79,3 +79,5 @@ with zipfile.ZipFile(path) as z:
 
 print("Halaman diekstrak ke:", output_dir)
 print("TES TABEL MULTI-HALAMAN BERHASIL")
+
+# Re-trigger backend sync after HF_TOKEN secret refresh (2026-12-17)
