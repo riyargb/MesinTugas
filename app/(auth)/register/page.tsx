@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import GoogleLoginButton from '@/components/google-login-button'
 import { toast } from 'sonner'
 
 export default function RegisterPage() {
@@ -156,6 +157,7 @@ export default function RegisterPage() {
               >
                 {loading ? 'Memproses...' : 'Daftar'}
               </Button>
+              <GoogleLoginButton label="Daftar dengan Google" />
               <p className="text-sm text-slate-500 text-center">
                 Sudah punya akun?{' '}
                 <Link href="/login" className="text-blue-900 hover:underline font-medium">

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import GoogleLoginButton from '@/components/google-login-button'
 import { toast } from 'sonner'
 
 export default function LoginPage() {
@@ -163,6 +164,7 @@ export default function LoginPage() {
               >
                 {loading ? 'Memproses...' : 'Masuk'}
               </Button>
+              <GoogleLoginButton />
               <p className="text-sm text-slate-500 text-center">
                 Belum punya akun?{' '}
                 <Link href="/register" className="text-blue-900 hover:underline font-medium">
