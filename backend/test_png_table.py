@@ -51,7 +51,7 @@ assert path.endswith(".zip"), (
 )
 
 output_dir = Path.home() / "MesinTugasUt" / "test_png_table_pages"
-output_dir.mkdir(exist_ok=True)
+output_dir.mkdir(parents=True, exist_ok=True)
 
 with zipfile.ZipFile(path) as z:
     names = z.namelist()
