@@ -713,7 +713,7 @@ export default function GeneratePage() {
               generate tanpa batas selamanya.
             </p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/qris-kimikruncg.png" alt="QRIS KimiKruncg Software" className="w-full rounded-xl border border-slate-200 mt-3" />
+            <img src="/qris-kimikruncg.jpg" alt="QRIS KimiKruncg Software" className="w-full rounded-xl border border-slate-200 mt-3" />
             <p className="text-xs text-slate-500 mt-3 text-left">
               1. Scan QRIS di atas, bayar tepat <b>{LIFETIME_PRICE}</b>.<br />
               2. Kirim bukti bayar + email akunmu ke admin lewat tombol di bawah.<br />
