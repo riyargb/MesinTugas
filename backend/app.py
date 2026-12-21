@@ -1,6 +1,6 @@
 import zipfile
 from formatting import parse_markdown, markdown_to_plain, markdown_to_reportlab
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
@@ -2560,8 +2560,64 @@ def generate_png_tugas(req, jawaban, refs, chart_path):
     return zip_tmp.name
 
 
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://ptvprecxvebtudmohwbj.supabase.co")
+SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB0dnByZWN4dmVidHVkbW9od2JqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1NjY5MDcsImV4cCI6MjA5MzE0MjkwN30.Ke4tdzihUz_p_H442V6V5bGHD7g9B2LL-LQMCkUODe8")
+FREE_LIMIT = 3
+
+def cek_kuota(authorization):
+    """Server yang menentukan kuota: 3x gratis per akun, lalu Lifetime.
+    Token login diverifikasi ke Supabase, hitungan dibaca dari tabel
+    generate_usage (RLS per user), lalu dinaikkan sebelum generate."""
+    token = ""
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+    if not token:
+        raise HTTPException(status_code=401, detail="Login dulu untuk generate tugas.")
+    headers = {"apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + token}
+    try:
+        r = requests.get(SUPABASE_URL + "/auth/v1/user", headers=headers, timeout=10)
+    except Exception:
+        raise HTTPException(status_code=503, detail="Server login tidak terjangkau. Coba lagi.")
+    if r.status_code != 200:
+        raise HTTPException(status_code=401, detail="Sesi login berakhir. Silakan login kembali.")
+    user_id = r.json().get("id")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Sesi login tidak valid.")
+    try:
+        r = requests.get(
+            SUPABASE_URL + "/rest/v1/generate_usage",
+            headers=headers,
+            params={"user_id": "eq." + user_id, "select": "usage_count,is_lifetime"},
+            timeout=10,
+        )
+    except Exception:
+        raise HTTPException(status_code=503, detail="Server kuota tidak terjangkau. Coba lagi.")
+    if r.status_code != 200:
+        raise HTTPException(status_code=503, detail="Sistem kuota belum aktif. Hubungi admin.")
+    rows = r.json()
+    count = rows[0]["usage_count"] if rows else 0
+    lifetime = bool(rows and rows[0].get("is_lifetime"))
+    if not lifetime and count >= FREE_LIMIT:
+        raise HTTPException(
+            status_code=402,
+            detail="Kuota gratis habis. Aktifkan Lifetime Rp25.000 untuk lanjut generate.",
+        )
+    # Catat pemakaian sebelum generate agar tidak bisa balapan.
+    try:
+        requests.post(
+            SUPABASE_URL + "/rest/v1/generate_usage",
+            headers={**headers, "Content-Type": "application/json",
+                     "Prefer": "resolution=merge-duplicates"},
+            json={"user_id": user_id, "usage_count": count + 1},
+            timeout=10,
+        )
+    except Exception:
+        pass
+
 @app.post("/generate/tugas")
-def generate_tugas(req: TugasRequest, response: str = "file"):
+def generate_tugas(req: TugasRequest, response: str = "file", authorization: str = Header(default="")):
+    cek_kuota(authorization)
     # response=file (default): perilaku lama, langsung unduh file.
     # response=json: kembalikan teks jawaban + file base64 agar frontend
     # bisa menampilkan pratinjau dan menyimpan riwayat.

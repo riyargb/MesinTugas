@@ -287,11 +287,7 @@ export default function GeneratePage() {
     const next = usageCount + 1
     setUsageCount(next)
     try { window.localStorage.setItem(USAGE_KEY, String(next)) } catch { /* abaikan */ }
-    const { data: { user } } = await supabase.auth.getUser()
-    if (user) {
-      await supabase.from('generate_usage').upsert(
-        { user_id: user.id, usage_count: next }, { onConflict: 'user_id' })
-    }
+    // Hitungan resmi dinaikkan server; di sini cuma cermin lokal.
     if (!isLifetime && next >= FREE_LIMIT) {
       toast.info('Kuota gratis habis. Generate berikutnya butuh Lifetime ' + LIFETIME_PRICE + '.')
     }

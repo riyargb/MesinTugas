@@ -36,6 +36,13 @@ begin
   if auth.role() <> 'service_role' and new.is_lifetime is distinct from old.is_lifetime then
     new.is_lifetime := old.is_lifetime;
   end if;
+  if auth.role() <> 'service_role' then
+    if new.usage_count < old.usage_count then
+      new.usage_count := old.usage_count;
+    elsif new.usage_count > old.usage_count + 1 then
+      new.usage_count := old.usage_count + 1;
+    end if;
+  end if;
   new.updated_at := now();
   return new;
 end $$;
