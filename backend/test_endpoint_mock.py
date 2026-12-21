@@ -1,6 +1,7 @@
 import os
 import tempfile
 import app
+app.cek_kuota = lambda authorization: None
 from fastapi import HTTPException
 
 # Buat request tanpa menjalankan validasi eksternal.

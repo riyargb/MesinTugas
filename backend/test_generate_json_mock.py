@@ -4,6 +4,7 @@ import os
 import tempfile
 
 import app
+app.cek_kuota = lambda authorization: None
 from fastapi import HTTPException
 
 req = app.TugasRequest.model_construct(
