@@ -39,6 +39,9 @@ const FAKULTAS = [
 ]
 
 const IDENTITY_KEY = 'mesintugas:identity:v1'
+const USAGE_KEY = 'mesintugas:usage:v1'
+const FREE_LIMIT = 3
+const LIFETIME_PRICE = 'Rp25.000'
 
 interface GenerateResult {
   filename: string
@@ -195,6 +198,9 @@ export default function GeneratePage() {
   const [telegramId, setTelegramId] = useState(savedIdentity.telegramId || '')
   const [matkulCustom, setMatkulCustom] = useState('')
   const [result, setResult] = useState<GenerateResult | null>(null)
+  const [usageCount, setUsageCount] = useState(0)
+  const [isLifetime, setIsLifetime] = useState(false)
+  const [showPaywall, setShowPaywall] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const resultRef = useRef<HTMLDivElement>(null)
 
@@ -206,6 +212,21 @@ export default function GeneratePage() {
       if (namaAkun) setNama(namaAkun)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Kuota: 3x generate gratis per akun, sesudah itu Lifetime.
+  useEffect(() => {
+    const local = parseInt(window.localStorage.getItem(USAGE_KEY) || '0') || 0
+    setUsageCount(local)
+    supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!user) return
+      const { data } = await supabase.from('generate_usage')
+        .select('usage_count,is_lifetime').eq('user_id', user.id).maybeSingle()
+      if (data) {
+        setUsageCount(Math.max(local, data.usage_count || 0))
+        setIsLifetime(!!data.is_lifetime)
+      }
+    })
   }, [])
 
   // Simpan identitas tiap berubah agar tidak ketik ulang.
@@ -262,6 +283,20 @@ export default function GeneratePage() {
     }
   }
 
+  const catatGenerate = async () => {
+    const next = usageCount + 1
+    setUsageCount(next)
+    try { window.localStorage.setItem(USAGE_KEY, String(next)) } catch { /* abaikan */ }
+    const { data: { user } } = await supabase.auth.getUser()
+    if (user) {
+      await supabase.from('generate_usage').upsert(
+        { user_id: user.id, usage_count: next }, { onConflict: 'user_id' })
+    }
+    if (!isLifetime && next >= FREE_LIMIT) {
+      toast.info('Kuota gratis habis. Generate berikutnya butuh Lifetime ' + LIFETIME_PRICE + '.')
+    }
+  }
+
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault()
 
@@ -269,6 +304,7 @@ export default function GeneratePage() {
       toast.error('Upload file soal atau tulis soal manual')
       return
     }
+    if (!isLifetime && usageCount >= FREE_LIMIT) { setShowPaywall(true); return }
     if (!kodeMatkul) { toast.error('Pilih mata kuliah'); return }
     if (!nama || !nim || !prodi || !fakultas || !upbjj || !kodeKelas) {
       toast.error('Lengkapi identitas mahasiswa')
@@ -374,6 +410,7 @@ export default function GeneratePage() {
         addLocalHistory(entry)
         saveHistoryToSupabase(entry)
         if (fileBlob) downloadBlob(fileBlob, filename)
+        catatGenerate()
         toast.success('Tugas berhasil digenerate! Pratinjau ada di bawah.')
         setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100)
       } else {
@@ -381,6 +418,7 @@ export default function GeneratePage() {
         const blob = await res.blob()
         if (!blob.size) throw new Error('File hasil kosong.')
         downloadBlob(blob, fallbackFilename)
+        catatGenerate()
         toast.success('Tugas berhasil digenerate!')
       }
     } catch (error) {
@@ -396,6 +434,13 @@ export default function GeneratePage() {
         <div className="px-4 pt-4 pb-2">
           <h1 className="text-base font-semibold text-slate-900">Generate Tugas</h1>
           <p className="text-xs text-slate-500">Isi form untuk menghasilkan jawaban tugas otomatis</p>
+          <p className="text-xs mt-1 font-medium text-slate-600">
+            {isLifetime
+              ? 'Lifetime aktif — generate tanpa batas.'
+              : usageCount >= FREE_LIMIT
+                ? 'Kuota gratis habis. Aktifkan Lifetime ' + LIFETIME_PRICE + ' untuk lanjut.'
+                : 'Kuota gratis: ' + Math.max(0, FREE_LIMIT - usageCount) + 'x generate tersisa.'}
+          </p>
         </div>
 
         <div className="mx-4 mt-2 bg-white rounded-xl border border-slate-200 overflow-hidden">
@@ -658,6 +703,34 @@ export default function GeneratePage() {
             </div>
           </div>
         )}
+
+      {showPaywall && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={() => setShowPaywall(false)}>
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 text-center max-h-[92vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <h2 className="text-lg font-bold text-slate-900">Kuota Gratis Habis</h2>
+            <p className="text-sm text-slate-600 mt-1">
+              Kamu sudah generate {FREE_LIMIT}x. Aktifkan <b>Lifetime {LIFETIME_PRICE}</b> sekali bayar,
+              generate tanpa batas selamanya.
+            </p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/qris-kimikruncg.png" alt="QRIS KimiKruncg Software" className="w-full rounded-xl border border-slate-200 mt-3" />
+            <p className="text-xs text-slate-500 mt-3 text-left">
+              1. Scan QRIS di atas, bayar tepat <b>{LIFETIME_PRICE}</b>.<br />
+              2. Kirim bukti bayar + email akunmu ke admin lewat tombol di bawah.<br />
+              3. Lifetime diaktifkan manual setelah pembayaran terverifikasi, maksimal 1x24 jam.
+            </p>
+            <a
+              href="mailto:salmanandreas8@gmail.com?subject=Aktivasi%20Lifetime%20Mesin%20Tugas%20UT&body=Halo%20admin%2C%20saya%20sudah%20bayar%20Lifetime%20Rp25.000.%20Email%20akun%20saya%3A%20"
+              className="block mt-4 w-full py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold"
+            >
+              Kirim Bukti Bayar ke Admin
+            </a>
+            <button type="button" onClick={() => setShowPaywall(false)} className="mt-2 w-full py-2 text-sm text-slate-500">
+              Nanti saja
+            </button>
+          </div>
+        </div>
+      )}
       </form>
     </div>
   )
